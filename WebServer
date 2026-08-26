@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lightsaber Config</title>
+<style>
+  body { font-family: sans-serif; max-width: 480px; margin: 20px auto; padding: 0 16px; background:#111; color:#eee; }
+  h1 { font-size: 1.3em; }
+  label { display:block; margin-top: 14px; font-size: 0.9em; color:#aaa; }
+  input[type=range] { width: 100%; }
+  input[type=color] { width: 60px; height: 36px; border:none; background:none; }
+  button { margin-top: 20px; padding: 10px 16px; font-size: 1em; margin-right: 8px; }
+  #saveBtn { background:#2a6; color:#fff; border:none; border-radius:4px; }
+  #igniteBtn { background:#c33; color:#fff; border:none; border-radius:4px; }
+  #status { margin-top: 12px; font-size: 0.85em; color:#8c8; height: 1em; }
+</style>
+</head>
+<body>
+<h1>Lightsaber Config</h1>
+
+<label>Blade color</label>
+<input type="color" id="color" value="#0078ff">
+
+<label>Brightness (<span id="brightnessVal"></span>)</label>
+<input type="range" id="brightness" min="0" max="255">
+
+<label>Volume (<span id="volumeVal"></span>%)</label>
+<input type="range" id="volume" min="0" max="100">
+
+<label>LEDs per strip (<span id="ledsVal"></span>)</label>
+<input type="range" id="leds" min="10" max="144">
+
+<label>Swing sensitivity — gyro threshold, deg/s (<span id="gyroVal"></span>)</label>
+<input type="range" id="gyro" min="50" max="600">
+
+<label>Clash sensitivity — accel threshold, g (<span id="accelVal"></span>)</label>
+<input type="range" id="accel" min="1" max="8" step="0.1">
+
+<label><input type="checkbox" id="flicker" style="width:auto;display:inline"> Flicker effect</label>
+
+<div>
+  <button id="saveBtn">Save</button>
+  <button id="igniteBtn">Toggle Blade</button>
+</div>
+<div id="status"></div>
+
+<script>
+let bladeOn = false;
+
+function hexToRgb(hex) {
+  const v = parseInt(hex.slice(1), 16);
+  return { r: (v >> 16) & 255, g: (v >> 8) & 255, b: v & 255 };
+}
+function rgbToHex(r, g, b) {
+  return "#" + [r, g, b].map(x => x.toString(16).padStart(2, "0")).join("");
+}
+
+async function loadConfig() {
+  const res = await fetch("/api/config");
+  const c = await res.json();
+  document.getElementById("color").value = rgbToHex(c.colorR, c.colorG, c.colorB);
+  document.getElementById("brightness").value = c.brightness;
+  document.getElementById("brightnessVal").textContent = c.brightness;
+  document.getElementById("volume").value = c.volume;
+  document.getElementById("volumeVal").textContent = c.volume;
+  document.getElementById("leds").value = c.ledsPerStrip;
+  document.getElementById("ledsVal").textContent = c.ledsPerStrip;
+  document.getElementById("gyro").value = c.gyroThreshold;
+  document.getElementById("gyroVal").textContent = c.gyroThreshold;
+  document.getElementById("accel").value = c.accelThreshold;
+  document.getElementById("accelVal").textContent = c.accelThreshold;
+  document.getElementById("flicker").checked = c.flickerEnabled;
+}
+
+// Live-update the numeric labels as sliders move, without hitting the network.
+["brightness","volume","leds","gyro","accel"].forEach(id => {
+  document.getElementById(id).addEventListener("input", e => {
+    document.getElementById(id + "Val").textContent = e.target.value;
+  });
+});
+
+document.getElementById("saveBtn").addEventListener("click", async () => {
+  const rgb = hexToRgb(document.getElementById("color").value);
+  const payload = {
+    colorR: rgb.r, colorG: rgb.g, colorB: rgb.b,
+    brightness: parseInt(document.getElementById("brightness").value),
+    volume: parseInt(document.getElementById("volume").value),
+    ledsPerStrip: parseInt(document.getElementById("leds").value),
+    gyroThreshold: parseFloat(document.getElementById("gyro").value),
+    accelThreshold: parseFloat(document.getElementById("accel").value),
+    flickerEnabled: document.getElementById("flicker").checked
+  };
+  await fetch("/api/config", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload)
+  });
+  const s = document.getElementById("status");
+  s.textContent = "Saved.";
+  setTimeout(() => s.textContent = "", 1500);
+});
+
+document.getElementById("igniteBtn").addEventListener("click", async () => {
+  bladeOn = !bladeOn;
+  await fetch(bladeOn ? "/api/ignite" : "/api/retract", { method: "POST" });
+});
+
+loadConfig();
+</script>
+</body>
+</html>
